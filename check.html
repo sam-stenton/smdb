@@ -1,3 +1,0 @@
-<!DOCTYPE html><meta charset="utf-8"><meta name="robots" content="noindex"><title>Check</title><h1>Connection check</h1><p id="a">waiting</p><p id="b">waiting</p>
-<script>fetch('https://api.mdblist.com/imdb/movie/tt0110527?apikey=none').then(async r=>a.textContent='scores: readable '+r.status+' '+(await r.text()).slice(0,80),e=>a.textContent='scores: blocked '+e.message);
-fetch('https://api.mdblist.com/tmdb/movie/278?apikey=none').then(r=>b.textContent='second: readable '+r.status,e=>b.textContent='second: blocked '+e.message)</script>
