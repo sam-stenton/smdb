@@ -447,7 +447,7 @@ async function football(key, now) {
     const season = await tried(id, () => ask(`/competitions/${id}/matches`));
     crestsIn(season?.matches, crests);
     const all = (season?.matches || []).filter((m) => !m.stage || /^(REGULAR_SEASON|LEAGUE_STAGE)$/.test(m.stage)).map((m) => readMatch({ ...m, competition: { code: id } })).filter(Boolean), f = formOf(all), t = await tried(id + " table", () => ask(`/competitions/${id}/standings`));
-    const x = t && readTable(t, id, f) || tableFrom(all, id, f);
+    const full = (y) => y?.rows.length > 4 && y, x = full(t && readTable(t, id, f)) || full(tableFrom(all, id, f));
     if (x) tables.push(x);
   }
   return { list, tables, bad, crests };
