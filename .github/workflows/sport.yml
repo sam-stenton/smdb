@@ -1,0 +1,39 @@
+# Gathers public sport listings for SMDb every half hour and keeps the latest copy on the sport-data branch.
+name: Sport
+on:
+  schedule:
+    - cron: '11,41 * * * *'
+  workflow_dispatch:
+  push:
+    paths: ['sport/**', '.github/workflows/sport.yml']
+permissions:
+  contents: write
+concurrency:
+  group: sport
+  cancel-in-progress: false
+jobs:
+  collect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Get the last copy
+        run: |
+          mkdir out
+          if git fetch --depth 1 origin sport-data; then for f in state.json sport.json; do git show FETCH_HEAD:$f > out/$f || rm -f out/$f; done; fi
+      - name: Gather
+        env:
+          FOOTBALL_DATA_KEY: ${{ secrets.FOOTBALL_DATA_KEY }}
+        run: node sport/collect.mjs out
+      - name: Keep the new copy
+        run: |
+          cd out
+          git init -q -b sport-data
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add state.json sport.json
+          git commit -q -m "Latest sport listings"
+          git push -q --force "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" sport-data
