@@ -387,6 +387,32 @@ var readTable = (j, id, form) => {
     return [n, r.playedGames, r.won, r.draw, r.lost, r.goalDifference, r.points, form[n] || ""];
   }) };
 };
+function tableFrom(matches, id, form) {
+  const t = {}, row = (n) => t[n] ||= { p: 0, w: 0, d: 0, l: 0, f: 0, a: 0 };
+  for (const m of matches) {
+    const h = row(m.h), a = row(m.a);
+    if (m.st !== "ft" || !m.sc) continue;
+    const [x, y] = m.sc;
+    h.p++;
+    a.p++;
+    h.f += x;
+    h.a += y;
+    a.f += y;
+    a.a += x;
+    if (x > y) {
+      h.w++;
+      a.l++;
+    } else if (x < y) {
+      a.w++;
+      h.l++;
+    } else {
+      h.d++;
+      a.d++;
+    }
+  }
+  const pts = (r) => r.w * 3 + r.d, rows = Object.entries(t).sort(([m, x], [n, y]) => pts(y) - pts(x) || y.f - y.a - (x.f - x.a) || y.f - x.f || m.localeCompare(n));
+  return rows.length && rows.some(([, r]) => r.p) ? { id, n: LEAGUE[id][0], rows: rows.map(([n, r]) => [n, r.p, r.w, r.d, r.l, r.f - r.a, pts(r), form[n] || ""]) } : null;
+}
 async function football(key, now) {
   const ask = (p) => get(FD + p, { headers: { "X-Auth-Token": key } }).then((r) => r.json()), day = (n) => new Date(now + n * DAY).toISOString().slice(0, 10), list = [], tables = [], bad = [], tried = async (n, f) => {
     try {
@@ -401,8 +427,8 @@ async function football(key, now) {
     if (e) list.push(e);
   }
   for (const id of ["PL", "ELC", "CL"]) {
-    const season = await tried(id, () => ask(`/competitions/${id}/matches`)), f = formOf((season?.matches || []).map((m) => readMatch({ ...m, competition: { code: id } })).filter(Boolean)), t = await tried(id + " table", () => ask(`/competitions/${id}/standings`));
-    const x = t && readTable(t, id, f);
+    const season = await tried(id, () => ask(`/competitions/${id}/matches`)), all = (season?.matches || []).filter((m) => !m.stage || /^(REGULAR_SEASON|LEAGUE_STAGE)$/.test(m.stage)).map((m) => readMatch({ ...m, competition: { code: id } })).filter(Boolean), f = formOf(all), t = await tried(id + " table", () => ask(`/competitions/${id}/standings`));
+    const x = t && readTable(t, id, f) || tableFrom(all, id, f);
     if (x) tables.push(x);
   }
   return { list, tables, bad };
@@ -504,14 +530,24 @@ async function main() {
   }
   const feeds = [];
   for (const n of [12040, 11095]) feeds.push(await tried("news " + n, async () => readNews(await (await get(`https://www.skysports.com/rss/${n}`)).text()), []));
-  const news = mixNews(feeds, now);
+  const news = mixNews([...feeds, S.news || []], now);
   if (news.length) S.news = news;
+  if (S.v !== 2) {
+    S.v = 2;
+    S.yt = {};
+    S.videos = [];
+  }
   S.yt ||= {};
   const vids = new Map((S.videos || []).map((v) => [v.id, v]));
   for (const h of HANDLES) await tried("videos " + h, async () => {
-    S.yt[h] ||= /"(?:externalId|channelId)":"(UC[\w-]{22})"/.exec(await (await get(`https://www.youtube.com/@${h}`, { headers: { cookie: "SOCS=CAI", "accept-language": "en-GB" } })).text())?.[1];
+    if (!S.yt[h]) {
+      const page = await (await get(`https://www.youtube.com/@${h}`, { headers: { cookie: "SOCS=CAI", "accept-language": "en-GB" } })).text();
+      S.yt[h] = (/<link rel="canonical" href="https:\/\/www\.youtube\.com\/channel\/(UC[\w-]{22})"/.exec(page) || /"externalId":"(UC[\w-]{22})"/.exec(page))?.[1];
+    }
     if (!S.yt[h]) throw new Error("no channel id");
-    for (const v of readVideos(await (await get(`https://www.youtube.com/feeds/videos.xml?channel_id=${S.yt[h]}`)).text())) vids.set(v.id, v);
+    const seen = readVideos(await (await get(`https://www.youtube.com/feeds/videos.xml?channel_id=${S.yt[h]}`)).text());
+    for (const v of seen) vids.set(v.id, v);
+    said.push(`  ${S.yt[h]} ${seen[0]?.t}`);
   });
   S.videos = [...vids.values()].filter((v) => v.at > now - 6 * DAY);
   const done = assemble({ guide: S.guide || [], fixtures: S.fixtures || [], news: S.news || [], videos: S.videos, tables: S.tables || [], now });
@@ -536,5 +572,6 @@ export {
   readNews,
   readTable,
   readVideos,
-  streams
+  streams,
+  tableFrom
 };
