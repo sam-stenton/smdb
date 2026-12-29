@@ -142,6 +142,18 @@ var BY = /* @__PURE__ */ new Map();
 for (const x of CLUBS) for (const n of [x.n, ...x.also]) if (!BY.has(plain(n))) BY.set(plain(n), x);
 var club = (s) => BY.get(plain(s)) || null;
 var nameOf = (s) => club(s)?.n || String(s || "").trim();
+var KIT = `stripes|Newcastle:15171c,f4f5f8|Sunderland:d01526,f4f5f8|Brighton:0b57b8,f4f5f8|Brentford:d01526,f4f5f8|Southampton:d01526,f4f5f8|Sheff United:d01526,f4f5f8|Sheff Wed:1b56a5,f4f5f8|West Brom:122f67,f4f5f8|Stoke:d01526,f4f5f8|Lincoln:d01526,f4f5f8|Crystal Palace:1b458f,c4122e|Bournemouth:c8102e,15171c|Hull City:f18a01,15171c|Inter:0b4ea2,15171c|AC Milan:b8121d,15171c|Juventus:15171c,f4f5f8|Atletico Madrid:c8102e,f4f5f8|Barcelona:0f3d8c,9a1538|Atalanta:1b4fa0,15171c|Argentina:6cabdd,f4f5f8|Accrington Stanley:c8102e,f4f5f8
+hoops|QPR:1d5ba4,f4f5f8|Celtic:0a7a3d,f4f5f8|Sporting:0a7a3d,f4f5f8|Harlequins:7a1f5a,5b8fb0|Leicester Tigers:0a5a34,c8102e
+halves|Blackburn:0f59a8,f4f5f8|Monaco:c8102e,f4f5f8|Watford:f2d400,15171c
+chief|Arsenal:d01526,f4f5f8|Aston Villa:6b1238,95c5ea|West Ham:6b1230,95c5ea|Burnley:6c1d45,99d6ea|Wolves:f2a51c,15171c|Leeds:f4f5f8,1d428a|Tottenham:f4f5f8,121f45|Fulham:f4f5f8,15171c|Derby:f4f5f8,15171c|Preston:f4f5f8,0b2a55|Bolton:f4f5f8,0b2a55|Swansea:f4f5f8,15171c|Real Madrid:f4f5f8,2a2f7a|Marseille:f4f5f8,2a9bd6|England:f4f5f8,c8102e|Middlesbrough:c8102e,f4f5f8|Norwich:f2e300,0a8a43|Man City:6cabdd,f4f5f8|Coventry:6cabdd,f4f5f8|Dortmund:f2d400,15171c|Shrewsbury:1b4fa0,f2b632|Oxford:f2c600,0b2a55|Napoli:1b86c8,f4f5f8
+pale|Ajax:f4f5f8,d01526|PSG:0b2a55,d01526|Luton:e06c14,f4f5f8|France:12347a,f4f5f8|Italy:1b5fb0,f4f5f8`;
+var KITS = new Map(KIT.split("\n").flatMap((l) => {
+  const [k, ...x] = l.split("|");
+  return x.map((y) => {
+    const [n, c] = y.split(":");
+    return [n, [k, ...c.split(",").map((v) => "#" + v)]];
+  });
+}));
 
 // ../collector/collect.mjs
 var HOUR = 36e5;
@@ -413,7 +425,11 @@ function tableFrom(matches, id, form) {
   const pts = (r) => r.w * 3 + r.d, rows = Object.entries(t).sort(([m, x], [n, y]) => pts(y) - pts(x) || y.f - y.a - (x.f - x.a) || y.f - x.f || m.localeCompare(n));
   return rows.length && rows.some(([, r]) => r.p) ? { id, n: LEAGUE[id][0], rows: rows.map(([n, r]) => [n, r.p, r.w, r.d, r.l, r.f - r.a, pts(r), form[n] || ""]) } : null;
 }
+var crestsIn = (ms, to) => {
+  for (const m of ms || []) for (const t of [m.homeTeam, m.awayTeam]) if (t?.name && /^https:\/\/crests\.football-data\.org\/[\w-]+\.(png|svg)$/.test(t.crest || "")) to[fdTeam(t)] = t.crest;
+};
 async function football(key, now) {
+  const crests = {};
   const ask = (p) => get(FD + p, { headers: { "X-Auth-Token": key } }).then((r) => r.json()), day = (n) => new Date(now + n * DAY).toISOString().slice(0, 10), list = [], tables = [], bad = [], tried = async (n, f) => {
     try {
       return await f();
@@ -423,15 +439,18 @@ async function football(key, now) {
     }
   };
   for (const [a, b] of [[-4, 5], [6, 15]]) for (const m of (await tried("matches", () => ask(`/matches?dateFrom=${day(a)}&dateTo=${day(b)}`)))?.matches || []) {
+    crestsIn([m], crests);
     const e = readMatch(m);
     if (e) list.push(e);
   }
   for (const id of ["PL", "ELC", "CL"]) {
-    const season = await tried(id, () => ask(`/competitions/${id}/matches`)), all = (season?.matches || []).filter((m) => !m.stage || /^(REGULAR_SEASON|LEAGUE_STAGE)$/.test(m.stage)).map((m) => readMatch({ ...m, competition: { code: id } })).filter(Boolean), f = formOf(all), t = await tried(id + " table", () => ask(`/competitions/${id}/standings`));
+    const season = await tried(id, () => ask(`/competitions/${id}/matches`));
+    crestsIn(season?.matches, crests);
+    const all = (season?.matches || []).filter((m) => !m.stage || /^(REGULAR_SEASON|LEAGUE_STAGE)$/.test(m.stage)).map((m) => readMatch({ ...m, competition: { code: id } })).filter(Boolean), f = formOf(all), t = await tried(id + " table", () => ask(`/competitions/${id}/standings`));
     const x = t && readTable(t, id, f) || tableFrom(all, id, f);
     if (x) tables.push(x);
   }
-  return { list, tables, bad };
+  return { list, tables, bad, crests };
 }
 var same = (a, b) => {
   if (a === b) return true;
@@ -481,12 +500,12 @@ function highlight(e, videos) {
   if (!e.h) return "";
   return videos.filter((v) => v.at > e.at + 60 * 6e4 && v.at < e.at + 4 * DAY && inTitle(e.h, v.t) && inTitle(e.a, v.t) && (/highlight/i.test(v.t) || /\b\d{1,2}\s?[-–]\s?\d{1,2}\b/.test(v.t)) && !/women|u21|u18|press|preview|reaction|classic|every angle|tunnel/i.test(v.t)).sort((a, b) => /highlight/i.test(b.t) - /highlight/i.test(a.t) || a.at - b.at)[0]?.id || "";
 }
-function assemble({ guide, fixtures, news, videos, tables, now }) {
+function assemble({ guide, fixtures, news, videos, tables, crests = {}, now }) {
   const ev = streams(marry(fixtures, guide), now).filter((e) => e.end > now - 3 * DAY && e.at < now + 21 * DAY).map((e) => {
     const hl = e.hl || (now > e.end - 30 * 6e4 ? highlight(e, videos) : "");
     return { ...e, ...hl ? { hl } : {} };
   });
-  return { at: now, events: ev, tables, news };
+  return { at: now, events: ev, tables, news, crests };
 }
 var HANDLES = ["SkySportsPremierLeague", "SkySportsFootball", "tntsportsfootball", "premierleague", "SkySportsRetro"].slice(0, 4);
 async function main() {
@@ -523,6 +542,7 @@ async function main() {
   if (!key) said.push("football: no key yet");
   if (fb?.bad.length) said.push("football trouble: " + fb.bad.join(", "));
   if (fb?.list.length) S.fixtures = fb.list;
+  if (fb) S.crests = { ...S.crests, ...fb.crests };
   if (fb?.tables.length) {
     const t = Object.fromEntries((S.tables || []).map((x) => [x.id, x]));
     fb.tables.forEach((x) => t[x.id] = x);
@@ -550,7 +570,7 @@ async function main() {
     said.push(`  ${S.yt[h]} ${seen[0]?.t}`);
   });
   S.videos = [...vids.values()].filter((v) => v.at > now - 6 * DAY);
-  const done = assemble({ guide: S.guide || [], fixtures: S.fixtures || [], news: S.news || [], videos: S.videos, tables: S.tables || [], now });
+  const done = assemble({ guide: S.guide || [], fixtures: S.fixtures || [], news: S.news || [], videos: S.videos, tables: S.tables || [], crests: S.crests || {}, now });
   fs.mkdirSync(dir, { recursive: true });
   fs.writeFileSync(`${dir}/state.json`, JSON.stringify(S));
   if (done.events.length || !was.events) fs.writeFileSync(`${dir}/sport.json`, JSON.stringify(done));
