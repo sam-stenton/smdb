@@ -1,0 +1,38 @@
+# Gathers the free channels' listings for the next week, four times a day, and keeps the latest copy on the tv-data branch.
+name: TV
+on:
+  schedule:
+    - cron: '23 3,9,15,21 * * *'
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['tv/**', '.github/workflows/tv.yml']
+permissions:
+  contents: write
+concurrency:
+  group: tv
+  cancel-in-progress: false
+jobs:
+  collect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Get the last copy
+        run: |
+          mkdir out
+          if git fetch --depth 1 origin tv-data; then for f in $(git ls-tree --name-only FETCH_HEAD); do git show FETCH_HEAD:$f > out/$f; done; fi
+      - name: Gather
+        run: node tv/collect.mjs out
+      - name: Keep the new copy
+        run: |
+          cd out
+          git init -q -b tv-data
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add *.json
+          git commit -q -m "Latest TV listings"
+          git push -q --force "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" tv-data
