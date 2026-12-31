@@ -8,11 +8,18 @@ export const jobsAt = (at, busy = []) => {
   if (m === 20 && [4, 16].includes(d.getUTCHours())) out.push('tv.yml');
   return out;
 };
+// How the last go went is kept in the small store, for the page at the front (index.js) to say. One that failed is tried again ten minutes later.
 export async function tick(env, at) {
-  if (!env.GITHUB_KEY) return console.log('timer: no key yet');
-  let busy = []; try { const r = await fetch(DUE, { signal: AbortSignal.timeout(8000) }); if (r.ok) busy = (await r.json()).busy || []; else await r.body?.cancel(); } catch (e) {}
-  for (const job of jobsAt(at, busy)) try {
+  const book = env.BOOK?.getByName('den'), keep = x => book?.note(x).catch?.(() => {});
+  if (!env.GITHUB_KEY) { console.log('timer: no key yet'); return keep({ at, none: true }); }
+  let busy = [], was = null; try { was = await book?.noted(); } catch (e) {} try { const r = await fetch(DUE, { signal: AbortSignal.timeout(8000) }); if (r.ok) busy = (await r.json()).busy || []; else await r.body?.cancel(); } catch (e) {}
+  const jobs = jobsAt(at, busy), again = was?.none ? ['sport.yml'] : was?.bad || (was ? [] : ['sport.yml']), all = [...new Set([...jobs, ...again])], bad = []; let said = ''; if (!all.length) return keep({ ...was, seen: at });
+  for (const job of all) try {
     const r = await fetch(`${JOBS}${job}/dispatches`, { method: 'POST', signal: AbortSignal.timeout(10 * 1000), headers: { authorization: 'Bearer ' + env.GITHUB_KEY.trim(), accept: 'application/vnd.github+json', 'user-agent': 'den-timer', 'content-type': 'application/json' }, body: '{"ref":"main"}' });
-    console.log('timer:', job, r.status, r.ok ? '' : (await r.text()).slice(0, 160)); if (r.ok) await r.body?.cancel();
-  } catch (e) { console.error('timer:', job, e?.message); }
+    if (r.ok) await r.body?.cancel(); else { bad.push(job); said = `${r.status} ${/"message":\s*"([^"]{1,120})/.exec(await r.text())?.[1] || ''}`.trim(); } console.log('timer:', job, r.status, r.ok ? '' : said);
+  } catch (e) { bad.push(job); said = 'no answer'; console.error('timer:', job, e?.message); }
+  return keep({ at, seen: at, ...(bad.length && { bad, said }) });
 }
+// In plain words, for the page at the front.
+const clock = at => new Date(at).toLocaleTimeString('en-GB', { timeZone: 'Europe/London', hour: '2-digit', minute: '2-digit' });
+export const story = (key, was) => !key ? 'Timer: there is no key called GITHUB_KEY here yet.' : !was || was.none ? 'Timer: the key is here. Its first go is within ten minutes.' : was.bad ? `Timer: GitHub said no at ${clock(was.at)} (${was.said}). It tries again every ten minutes.` : `Timer: working. It last started an update at ${clock(was.at)}.`;
