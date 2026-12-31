@@ -1,7 +1,7 @@
 // Sends The Den's phone alerts, and keeps the listings on time (timer.js). One small store ("Book") keeps the signing key and which phones want alerts.
 import { DurableObject } from 'cloudflare:workers';
 import { seal, newKeys, ticketFor, b64, un64 } from './push.js';
-import { tick, story } from './timer.js';
+import { tick, story, keyOf } from './timer.js';
 
 const ORIGINS = ['https://sam-stenton.github.io'], PROJECT = 'home-hub-832f2', FIRESTORE = 'https://firestore.googleapis.com', SITE = 'https://sam-stenton.github.io/smdb/';
 const PUSH = ['fcm.googleapis.com', 'updates.push.services.mozilla.com', '.push.apple.com', '.notify.windows.com'];      // the phone makers' own alert services. Nothing is ever sent anywhere else.
@@ -15,7 +15,7 @@ export default {
     const from = req.headers.get('origin') || '', ok = (env.ORIGINS ? env.ORIGINS.split(',') : ORIGINS).includes(from);
     const cors = ok ? { 'access-control-allow-origin': from, 'access-control-allow-headers': 'content-type', 'access-control-allow-methods': 'GET, POST', 'access-control-max-age': '86400', vary: 'origin' } : {};
     if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors });
-    const path = new URL(req.url).pathname; if (path === '/') { let was = null; try { was = await env.BOOK.getByName('den').noted(); } catch (e) {} return new Response(`The Den alerts are running.\n${story(!!env.GITHUB_KEY, was)}`, { headers: { 'cache-control': 'no-store', 'content-type': 'text/plain; charset=utf-8' } }); }
+    const path = new URL(req.url).pathname; if (path === '/') { let was = null; try { was = await env.BOOK.getByName('den').noted(); } catch (e) {} return new Response(`The Den alerts are running.\n${story(!!keyOf(env), was)}`, { headers: { 'cache-control': 'no-store', 'content-type': 'text/plain; charset=utf-8' } }); }
     if (!ok || !['/key', '/on', '/off', '/send'].includes(path)) return say({ error: 'no' }, 404);
     if (Number(req.headers.get('content-length') || 0) > 12000) return say({ error: 'too big' }, 413);
     let r; try { r = await env.BOOK.getByName('den').fetch(req); } catch (e) { console.error(e); r = say({ error: 'busy' }, 503); }
