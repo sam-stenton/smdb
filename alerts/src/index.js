@@ -1,6 +1,7 @@
-// Sends The Den's phone alerts. One small store ("Book") keeps the signing key and which phones want alerts.
+// Sends The Den's phone alerts, and keeps the listings on time (timer.js). One small store ("Book") keeps the signing key and which phones want alerts.
 import { DurableObject } from 'cloudflare:workers';
 import { seal, newKeys, ticketFor, b64, un64 } from './push.js';
+import { tick } from './timer.js';
 
 const ORIGINS = ['https://sam-stenton.github.io'], PROJECT = 'home-hub-832f2', FIRESTORE = 'https://firestore.googleapis.com', SITE = 'https://sam-stenton.github.io/smdb/';
 const PUSH = ['fcm.googleapis.com', 'updates.push.services.mozilla.com', '.push.apple.com', '.notify.windows.com'];      // the phone makers' own alert services. Nothing is ever sent anywhere else.
@@ -9,6 +10,7 @@ const say = (x, status = 200) => Response.json(x, { status });
 const text = (s, n) => String(s ?? '').replace(/\s+/g, ' ').trim().slice(0, n);
 
 export default {
+  scheduled(ev, env, ctx) { ctx.waitUntil(tick(env, ev.scheduledTime)); },
   async fetch(req, env) {
     const from = req.headers.get('origin') || '', ok = (env.ORIGINS ? env.ORIGINS.split(',') : ORIGINS).includes(from);
     const cors = ok ? { 'access-control-allow-origin': from, 'access-control-allow-headers': 'content-type', 'access-control-allow-methods': 'GET, POST', 'access-control-max-age': '86400', vary: 'origin' } : {};
