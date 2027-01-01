@@ -778,9 +778,8 @@ function highlight(e, videos) {
   if (!e.h) return "";
   return videos.filter((v) => v.at > e.at + 60 * 6e4 && v.at < e.at + 4 * DAY && inTitle(e.h, v.t) && inTitle(e.a, v.t) && (/highlight/i.test(v.t) || /\b\d{1,2}\s?[-–]\s?\d{1,2}\b/.test(v.t)) && !/women|u21|u18|press|preview|reaction|classic|every angle|tunnel/i.test(v.t)).sort((a, b) => /highlight/i.test(b.t) - /highlight/i.test(a.t) || a.at - b.at)[0]?.id || "";
 }
-var SKIP = ["Cymru Premier"];
 function assemble({ guide, fixtures, news, videos, tables, crests = {}, now }) {
-  const ev = streams(marry(fixtures, guide), now).filter((e) => e.end > now - 3 * DAY && e.at < now + 21 * DAY && !SKIP.includes(e.c)).map((e) => {
+  const ev = streams(marry(fixtures, guide), now).filter((e) => e.end > now - 3 * DAY && e.at < now + 21 * DAY).map((e) => {
     const hl = e.hl || (now > e.end - 30 * 6e4 ? highlight(e, videos) : "");
     return { ...e, ...hl ? { hl } : {} };
   });
